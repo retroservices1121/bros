@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import cookie from "@fastify/cookie";
 import {
   createFeatureFlagService,
   loadEnv,
@@ -10,11 +11,17 @@ import { checkDatabaseConnection } from "@app/database";
 import { MockVenueAdapter, VenueAdapterRegistry } from "@app/venue-core";
 import { registerHealthRoutes } from "./routes/health";
 import { registerMetaRoutes } from "./routes/meta";
+import { registerAuthRoutes } from "./routes/auth";
+import { registerIntegrationRoutes } from "./routes/integrations";
+import { registerInternalRoutes } from "./routes/internal";
+import { createAuthContext, type AuthContext } from "./auth-context";
 
 export interface BuildAppOptions {
   env?: Env;
   /** Injected DB readiness probe (defaults to real Prisma probe). */
   databaseProbe?: () => Promise<boolean>;
+  /** Injected auth context (defaults to Prisma-backed). Tests inject fakes. */
+  authContext?: AuthContext;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -54,6 +61,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     origin: env.APP_URL,
     credentials: true,
   });
+  await app.register(cookie, { secret: env.SESSION_SECRET });
+
+  const authContext = options.authContext ?? createAuthContext(env);
 
   app.decorate("appEnv", env);
   app.decorate("featureFlags", flags);
@@ -63,6 +73,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await registerHealthRoutes(app, { env, databaseProbe });
   await registerMetaRoutes(app, { flags });
+  await registerAuthRoutes(app, { env, ctx: authContext });
+  await registerIntegrationRoutes(app, { env, ctx: authContext });
+  await registerInternalRoutes(app, { env, ctx: authContext });
 
   return app;
 }

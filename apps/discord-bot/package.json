@@ -12,7 +12,8 @@
     "clean": "rimraf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
-    "@app/config": "workspace:*"
+    "@app/config": "workspace:*",
+    "discord.js": "^14.16.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

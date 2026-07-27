@@ -19,13 +19,23 @@ Tracks progress against the spec (README §34).
 
 **Acceptance:** all apps build · CI passes · Railway can deploy health-only services.
 
-## Milestone 1 — Identity and integrations (next)
+## Milestone 1 — Identity and integrations ✅ (in progress)
 
-- [ ] Magic-link login
-- [ ] Wallet nonce signing (public address only)
-- [ ] Discord OAuth / link code
-- [ ] Telegram deep-link connection
-- [ ] Sessions + security logging
+- [x] `@app/auth` package: services + ports + Prisma adapters + in-memory fakes
+- [x] Wallet nonce signing (public address only; viem verify; single-use nonce; rotation)
+- [x] Sessions (opaque token, peppered-hash storage, httpOnly SameSite=strict cookie)
+- [x] Discord link code (`/link CODE` → API internal endpoint → identity link)
+- [x] Telegram link token (`/start TOKEN` → API internal endpoint → identity link)
+- [x] API routes: `/auth/wallet/{nonce,verify}`, `/auth/session`, `/auth/logout`,
+      `/integrations/{discord,telegram}/link-token`, `/internal/integrations/complete`
+- [x] Security: Origin-based CSRF check, service-secret internal auth, audit logging, log redaction
+- [x] Web `/login` (browser-wallet nonce→sign→verify) — first pass
+- [ ] Magic-link login (deferred; wallet-first per product decision)
+- [ ] wagmi/WalletConnect polish (currently EIP-1193 `window.ethereum`)
+
+**Acceptance:** one user connects web, Discord, Telegram, and a public wallet ·
+no private key enters the system. Verified via HTTP end-to-end test
+(`apps/api/src/auth.test.ts`) — wallet login + Discord link, private key never sent.
 
 ## Milestone 2 — Live Polymarket data
 
