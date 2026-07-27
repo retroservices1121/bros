@@ -12,7 +12,8 @@
     "clean": "rimraf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
-    "@app/config": "workspace:*"
+    "@app/config": "workspace:*",
+    "grammy": "^1.31.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

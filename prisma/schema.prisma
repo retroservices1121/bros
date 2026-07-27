@@ -50,8 +50,40 @@ model User {
   venueAccounts  LinkedVenueAccount[]
   watchlists     Watchlist[]
   auditEvents    AuditEvent[]
+  botLinkTokens  BotLinkToken[]
 
   @@map("user")
+}
+
+// Single-use nonce for wallet login (README 10.2). Public address only.
+model WalletAuthNonce {
+  id            String    @id @default(cuid())
+  walletAddress String    // lowercased public address
+  nonce         String    @unique
+  domain        String
+  chainId       Int
+  issuedAt      DateTime  @default(now())
+  expiresAt     DateTime
+  consumedAt    DateTime?
+
+  @@index([walletAddress])
+  @@map("wallet_auth_nonce")
+}
+
+// Single-use link token/code for connecting Discord/Telegram (README 10.3-10.4).
+// Only a hash of the code is stored, never the raw code.
+model BotLinkToken {
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   IdentityProvider
+  tokenHash  String           @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([userId])
+  @@map("bot_link_token")
 }
 
 model ApplicationSession {
