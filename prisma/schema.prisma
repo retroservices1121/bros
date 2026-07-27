@@ -1,0 +1,215 @@
+// Multi-Venue Trading Terminal — PostgreSQL schema.
+//
+// RULES (README 3.2, 21):
+//   * NO live market-data columns (current_price, best_bid, best_ask, spread,
+//     current_volume, funding_rate, mark_price, ...). Market data is fetched
+//     live from venue APIs and never warehoused here.
+//   * NO private keys, seed phrases, or wallet-export material anywhere.
+//   * Any stored market value that is part of an immutable receipt is named as
+//     a historical execution value (e.g. executionPrice), never current_*.
+//
+// This is the Milestone 0/1 foundation; later milestones extend it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Venue {
+  POLYMARKET
+  POLYMARKET_PERPS
+  FUNDING_PREDICTS
+  FUNDING_PERPETUALS
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  PENDING
+  ERROR
+}
+
+enum IdentityProvider {
+  DISCORD
+  TELEGRAM
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions       ApplicationSession[]
+  identityLinks  IdentityLink[]
+  walletLinks    WalletLink[]
+  venueAccounts  LinkedVenueAccount[]
+  watchlists     Watchlist[]
+  auditEvents    AuditEvent[]
+
+  @@map("user")
+}
+
+model ApplicationSession {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Only a hash of the session token is stored, never the raw token.
+  tokenHash String   @unique
+  userAgent String?
+  ipHash    String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  @@index([userId])
+  @@map("application_session")
+}
+
+model IdentityLink {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       IdentityProvider
+  // The external platform user id (e.g. Discord/Telegram user id). Non-secret.
+  externalUserId String
+  createdAt      DateTime         @default(now())
+
+  @@unique([provider, externalUserId])
+  @@index([userId])
+  @@map("identity_link")
+}
+
+model WalletLink {
+  id                       String   @id @default(cuid())
+  userId                   String
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // PUBLIC address only. No private key material is ever stored.
+  walletAddress            String
+  chainId                  Int
+  walletType               String?
+  signatureVerifiedAt      DateTime
+  createdAt                DateTime @default(now())
+
+  @@unique([walletAddress, chainId])
+  @@index([userId])
+  @@map("wallet_link")
+}
+
+model LinkedVenueAccount {
+  id                      String           @id @default(cuid())
+  userId                  String
+  user                    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue                   Venue
+  displayName             String
+  publicAccountIdentifier String
+  walletAddress           String?
+  externalAccountId       String?
+  connectionStatus        ConnectionStatus @default(PENDING)
+  // Schema-validated, NON-SECRET metadata only (README 10.5).
+  connectionMetadataJson  Json?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  disconnectedAt          DateTime?
+
+  watchlistItems WatchlistItem[]
+  alerts         Alert[]
+
+  @@index([userId])
+  @@map("linked_venue_account")
+}
+
+// A STABLE reference to a market — created only when a user acts on it
+// (watchlist/alert/order/receipt/journal). NOT a live market record.
+model MarketReference {
+  id                   String   @id @default(cuid())
+  venue                Venue
+  externalMarketId     String
+  externalEventId      String?
+  externalOutcomeId    String?
+  displayTitleSnapshot String
+  outcomeLabelSnapshot String?
+  canonicalUrl         String?
+  firstReferencedAt    DateTime @default(now())
+  lastReferencedAt     DateTime @updatedAt
+
+  watchlistItems WatchlistItem[]
+  alerts         Alert[]
+
+  @@unique([venue, externalMarketId, externalOutcomeId])
+  @@map("market_reference")
+}
+
+model Watchlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items WatchlistItem[]
+
+  @@index([userId])
+  @@map("watchlist")
+}
+
+model WatchlistItem {
+  id                String             @id @default(cuid())
+  watchlistId       String
+  watchlist         Watchlist          @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  marketReferenceId String
+  marketReference   MarketReference    @relation(fields: [marketReferenceId], references: [id], onDelete: Cascade)
+  venueAccountId    String?
+  venueAccount      LinkedVenueAccount? @relation(fields: [venueAccountId], references: [id], onDelete: SetNull)
+  note              String?
+  createdAt         DateTime           @default(now())
+
+  @@unique([watchlistId, marketReferenceId])
+  @@map("watchlist_item")
+}
+
+model Alert {
+  id                String             @id @default(cuid())
+  userId            String
+  venueAccountId    String?
+  venueAccount      LinkedVenueAccount? @relation(fields: [venueAccountId], references: [id], onDelete: SetNull)
+  marketReferenceId String?
+  marketReference   MarketReference?   @relation(fields: [marketReferenceId], references: [id], onDelete: SetNull)
+  type              String
+  operator          String
+  // Stored as string for decimal safety — never a float column.
+  thresholdDecimal  String
+  configurationJson Json?
+  channelWeb        Boolean            @default(true)
+  channelDiscord    Boolean            @default(false)
+  channelTelegram   Boolean            @default(false)
+  isEnabled         Boolean            @default(true)
+  cooldownSeconds   Int                @default(60)
+  lastTriggeredAt   DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([marketReferenceId])
+  @@map("alert")
+}
+
+model AuditEvent {
+  id            String   @id @default(cuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action        String
+  correlationId String?
+  // Non-sensitive detail only. No credentials, signatures, or secrets.
+  detailJson    Json?
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@map("audit_event")
+}
