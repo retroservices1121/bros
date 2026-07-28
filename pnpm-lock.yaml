@@ -65,6 +65,9 @@ importers:
       '@app/venue-core':
         specifier: workspace:*
         version: link:../../packages/venue-core
+      '@app/venue-polymarket':
+        specifier: workspace:*
+        version: link:../../packages/venue-polymarket
       '@fastify/cookie':
         specifier: ^11.0.1
         version: 11.1.2
@@ -270,6 +273,34 @@ importers:
         specifier: workspace:*
         version: link:../domain
     devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/venue-polymarket:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@app/venue-core':
+        specifier: workspace:*
+        version: link:../venue-core
+      ws:
+        specifier: ^8.18.0
+        version: 8.21.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+      '@types/ws':
+        specifier: ^8.5.13
+        version: 8.18.1
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

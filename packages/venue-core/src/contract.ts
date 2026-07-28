@@ -18,11 +18,22 @@ export interface ContractTestPrimitives {
   };
 }
 
+export interface ContractOptions {
+  /**
+   * Whether the adapter implements order preparation/signing yet. Market-data
+   * adapters (e.g. Polymarket before the trading milestones) set this false so
+   * only the market-data contract runs.
+   */
+  supportsOrderPrep?: boolean;
+}
+
 export function describeVenueAdapterContract(
   primitives: ContractTestPrimitives,
   adapterFactory: () => VenueAdapter,
+  options: ContractOptions = {},
 ): void {
   const { describe, it, expect } = primitives;
+  const supportsOrderPrep = options.supportsOrderPrep !== false;
 
   describe("VenueAdapter contract", () => {
     it("declares capabilities", () => {
@@ -40,6 +51,8 @@ export function describeVenueAdapterContract(
       expect(first!.venue).toBe(adapter.venue);
       expect(first!.meta.sourceVenue).toBe(adapter.venue);
     });
+
+    if (!supportsOrderPrep) return;
 
     it("prepareOrder produces a fingerprint that verifySignedOrder round-trips", async () => {
       const adapter = adapterFactory();
