@@ -8,13 +8,18 @@ import {
   type Env,
 } from "@app/config";
 import { checkDatabaseConnection } from "@app/database";
-import { MockVenueAdapter, VenueAdapterRegistry } from "@app/venue-core";
+import type { VenueAdapterRegistry } from "@app/venue-core";
 import { registerHealthRoutes } from "./routes/health";
 import { registerMetaRoutes } from "./routes/meta";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerIntegrationRoutes } from "./routes/integrations";
 import { registerInternalRoutes } from "./routes/internal";
+import { registerMarketRoutes } from "./routes/markets";
+import { registerWatchlistRoutes } from "./routes/watchlists";
 import { createAuthContext, type AuthContext } from "./auth-context";
+import { createVenueRegistry } from "./venues";
+import { createPrismaWatchlistStore } from "./watchlists/prisma-store";
+import type { WatchlistStore } from "./watchlists/store";
 
 export interface BuildAppOptions {
   env?: Env;
@@ -22,16 +27,18 @@ export interface BuildAppOptions {
   databaseProbe?: () => Promise<boolean>;
   /** Injected auth context (defaults to Prisma-backed). Tests inject fakes. */
   authContext?: AuthContext;
+  /** Injected venue registry (defaults from feature flags). */
+  venues?: VenueAdapterRegistry;
+  /** Injected watchlist store (defaults to Prisma-backed). */
+  watchlistStore?: WatchlistStore;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const env = options.env ?? loadEnv();
   const flags = createFeatureFlagService(resolveFeatureFlags(env));
 
-  // Venue registry — Milestone 0 registers only the mock adapter.
-  // Live venue adapters are wired in later milestones behind feature flags.
-  const registry = new VenueAdapterRegistry();
-  registry.register(new MockVenueAdapter({ venue: "POLYMARKET" }));
+  // Venue registry — live Polymarket adapter when the flag is on, else mock.
+  const registry = options.venues ?? createVenueRegistry(env, flags);
 
   const app = Fastify({
     logger: {
@@ -64,6 +71,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(cookie, { secret: env.SESSION_SECRET });
 
   const authContext = options.authContext ?? createAuthContext(env);
+  const watchlistStore = options.watchlistStore ?? createPrismaWatchlistStore();
 
   app.decorate("appEnv", env);
   app.decorate("featureFlags", flags);
@@ -76,6 +84,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await registerAuthRoutes(app, { env, ctx: authContext });
   await registerIntegrationRoutes(app, { env, ctx: authContext });
   await registerInternalRoutes(app, { env, ctx: authContext });
+  await registerMarketRoutes(app, { venues: registry });
+  await registerWatchlistRoutes(app, { env, ctx: authContext, store: watchlistStore });
 
   return app;
 }

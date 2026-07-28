@@ -37,12 +37,23 @@ Tracks progress against the spec (README §34).
 no private key enters the system. Verified via HTTP end-to-end test
 (`apps/api/src/auth.test.ts`) — wallet login + Discord link, private key never sent.
 
-## Milestone 2 — Live Polymarket data
+## Milestone 2 — Live Polymarket data ✅ (in progress)
 
-- [ ] Polymarket adapter (Gamma + CLOB)
-- [ ] Market search / detail / order book
-- [ ] WebSocket stream + short-TTL cache
-- [ ] Watchlists
+- [x] `@app/venue-polymarket` adapter (Gamma catalog + CLOB order book)
+- [x] Market search / detail / order book with defensive Zod mappers
+- [x] WebSocket market stream (`ReconnectingStream`: backoff+jitter, heartbeat, resubscribe)
+- [x] Short-TTL in-process cache (`MemoryTtlCache`, single-flight) — never persisted to PostgreSQL
+- [x] Builder attribution config carried on the adapter (Builders Program fee earning; applied at order prep in M5–6)
+- [x] Watchlists — DB-backed CRUD + `market_reference` upsert (store port + in-memory + Prisma)
+- [x] API: `GET /markets`, `/markets/:venue/:id`, `/markets/:venue/:id/order-book` with freshness
+      envelope (sourceVenue, sourceTimestamp, receivedAt, cacheAgeMs); watchlist CRUD routes
+- [x] Venue registry wires the real adapter behind `FEATURE_POLYMARKET_MARKETS` (mock otherwise)
+
+**Acceptance:** prices/order books originate from live venue APIs · PostgreSQL has no live-price
+columns · stream reconnects after interruption (unit-proven in `stream.test.ts`).
+
+**Follow-ups:** exact Gamma/CLOB/WS field shapes pinned against live docs at integration time
+(`docs/integration-versions.md`); optional worker-side stream supervision for shared subscriptions.
 
 ## Milestone 3 — Alerts
 ## Milestone 4 — Portfolio and journal
