@@ -51,6 +51,7 @@ model User {
   watchlists     Watchlist[]
   auditEvents    AuditEvent[]
   botLinkTokens  BotLinkToken[]
+  tradeJournals  TradeJournal[]
 
   @@map("user")
 }
@@ -150,6 +151,7 @@ model LinkedVenueAccount {
 
   watchlistItems WatchlistItem[]
   alerts         Alert[]
+  tradeJournals  TradeJournal[]
 
   @@index([userId])
   @@map("linked_venue_account")
@@ -171,9 +173,41 @@ model MarketReference {
 
   watchlistItems WatchlistItem[]
   alerts         Alert[]
+  tradeJournals  TradeJournal[]
 
   @@unique([venue, externalMarketId, externalOutcomeId])
   @@map("market_reference")
+}
+
+// User trade history — created from fills/closed positions (README 20).
+// Decimal values stored as strings; execution values are historical.
+model TradeJournal {
+  id                String              @id @default(cuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venueAccountId    String
+  venueAccount      LinkedVenueAccount  @relation(fields: [venueAccountId], references: [id], onDelete: Cascade)
+  marketReferenceId String?
+  marketReference   MarketReference?    @relation(fields: [marketReferenceId], references: [id], onDelete: SetNull)
+  externalTradeId   String
+  externalOrderId   String?
+  side              String
+  quantity          String
+  entryPrice        String
+  exitPrice         String?
+  realizedPnl       String?
+  fee               String?
+  openedAt          DateTime
+  closedAt          DateTime?
+  strategyTag       String?
+  userNotes         String?
+  source            String
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId])
+  @@index([venueAccountId])
+  @@map("trade_journal")
 }
 
 model Watchlist {

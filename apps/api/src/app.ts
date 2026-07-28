@@ -18,6 +18,10 @@ import { registerMarketRoutes } from "./routes/markets";
 import { registerWatchlistRoutes } from "./routes/watchlists";
 import { registerAlertRoutes } from "./routes/alerts";
 import { registerNotificationRoutes } from "./routes/notifications";
+import { registerVenueAccountRoutes } from "./routes/venue-accounts";
+import { registerPortfolioRoutes } from "./routes/portfolio";
+import { registerJournalRoutes } from "./routes/journal";
+import { registerAnalyticsRoutes } from "./routes/analytics";
 import { createAuthContext, type AuthContext } from "./auth-context";
 import { createVenueRegistry } from "./venues";
 import { createPrismaWatchlistStore } from "./watchlists/prisma-store";
@@ -26,6 +30,10 @@ import { createPrismaAlertStore } from "./alerts/prisma-store";
 import type { AlertStore } from "./alerts/store";
 import { createPrismaNotificationStore } from "./notifications/prisma-store";
 import type { NotificationStore } from "./notifications/store";
+import { createPrismaVenueAccountStore } from "./venue-accounts/prisma-store";
+import type { VenueAccountStore } from "./venue-accounts/store";
+import { createPrismaJournalStore } from "./journal/prisma-store";
+import type { JournalStore } from "./journal/store";
 import { createPrismaNotifier, type Notifier } from "@app/alert-engine";
 import { prisma } from "@app/database";
 
@@ -45,6 +53,10 @@ export interface BuildAppOptions {
   notificationStore?: NotificationStore;
   /** Injected notifier for alert delivery (defaults to Prisma outbox). */
   notifier?: Notifier;
+  /** Injected venue-account store (defaults to Prisma-backed). */
+  venueAccountStore?: VenueAccountStore;
+  /** Injected trade-journal store (defaults to Prisma-backed). */
+  journalStore?: JournalStore;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -89,6 +101,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const alertStore = options.alertStore ?? createPrismaAlertStore();
   const notificationStore = options.notificationStore ?? createPrismaNotificationStore();
   const notifier = options.notifier ?? createPrismaNotifier(prisma);
+  const venueAccountStore = options.venueAccountStore ?? createPrismaVenueAccountStore();
+  const journalStore = options.journalStore ?? createPrismaJournalStore();
 
   app.decorate("appEnv", env);
   app.decorate("featureFlags", flags);
@@ -105,6 +119,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await registerWatchlistRoutes(app, { env, ctx: authContext, store: watchlistStore });
   await registerAlertRoutes(app, { env, ctx: authContext, store: alertStore, notifier });
   await registerNotificationRoutes(app, { env, ctx: authContext, store: notificationStore });
+  await registerVenueAccountRoutes(app, { env, ctx: authContext, store: venueAccountStore });
+  await registerPortfolioRoutes(app, { ctx: authContext, venues: registry, accounts: venueAccountStore });
+  await registerJournalRoutes(app, { env, ctx: authContext, store: journalStore });
+  await registerAnalyticsRoutes(app, { ctx: authContext, store: journalStore });
 
   return app;
 }

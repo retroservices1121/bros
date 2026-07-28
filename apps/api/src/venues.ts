@@ -17,6 +17,7 @@ export function createVenueRegistry(env: Env, flags: FeatureFlagService): VenueA
         clobUrl: env.POLYMARKET_CLOB_URL,
         gammaUrl: env.POLYMARKET_GAMMA_URL,
         wsUrl: env.POLYMARKET_WS_URL,
+        dataApiUrl: env.POLYMARKET_DATA_URL,
         builder: {
           ...(env.POLYMARKET_BUILDER_CODE ? { builderCode: env.POLYMARKET_BUILDER_CODE } : {}),
           ...(env.POLYMARKET_BUILDER_API_KEY ? { apiKey: env.POLYMARKET_BUILDER_API_KEY } : {}),
