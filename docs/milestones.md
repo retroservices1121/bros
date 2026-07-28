@@ -90,7 +90,26 @@ market prices stored in PostgreSQL** — trade history and analytics come from u
 **Follow-ups:** open orders + trade receipts populate on live execution (M6); by-category analytics
 once category is captured on the market reference.
 
-## Milestone 5 — Non-custodial order flow
+## Milestone 5 — Non-custodial order flow ✅ (in progress)
+
+- [x] `@app/signing` — `OrderFlowService` over ports (drafts/tokens/idempotency/receipts/audit/
+      accounts/liveMarket/adapters); in-memory fakes + Prisma adapters
+- [x] Deterministic prediction calculator (shares, max loss, payout, profit) — decimal-safe
+- [x] Draft lifecycle (DRAFT→AWAITING_REVIEW→AWAITING_SIGNATURE→SUBMITTING→SUBMITTED/…)
+- [x] Secure single-use 5-min confirmation token (hash-only, bound to user/draft/source); edit invalidates it
+- [x] Confirmation load re-fetches live price; price move beyond threshold forces re-review
+- [x] Signature verification via adapter (mock); server never signs with a user key
+- [x] Idempotency: same key + same content submits once; different content rejected
+- [x] Prisma: `order_draft`, `secure_action_token`, `idempotency_record`, `order_receipt`; audit trail
+- [x] API web routes (`/order-drafts` CRUD + review + create-signing-request + submit-signed +
+      by-token + cancel-request) and internal bot-initiation route
+- [x] Bots: discord `/buy` and telegram `/buy` create a draft and return a secure confirm URL
+- [x] Web `/trade/confirm/[token]` — review, wallet `personal_sign`, submit
+
+**Acceptance:** Discord and Telegram can **initiate**; only a website wallet signature can
+**authorize**; no server-held key is used; duplicate clicks submit once — all unit/HTTP-proven.
+Runs on the mock adapter (no live execution until M6).
+
 ## Milestone 6 — Polymarket live execution
 ## Milestone 7 — Risk and challenge mode
 ## Milestone 8 — Perps and Funding adapters

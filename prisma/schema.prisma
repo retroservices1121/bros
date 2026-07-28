@@ -325,6 +325,87 @@ model NotificationDelivery {
   @@map("notification_delivery")
 }
 
+// Editable, non-executable order draft (README 12.1). Decimals stored as strings.
+model OrderDraft {
+  id                 String    @id
+  userId             String
+  venueAccountId     String
+  venue              Venue
+  instrumentType     String
+  externalMarketId   String
+  externalOutcomeId  String?
+  side               String
+  orderType          String
+  amountType         String
+  amount             String
+  limitPrice         String?
+  leverage           String?
+  reduceOnly         Boolean?
+  takeProfit         String?
+  stopLoss           String?
+  source             String
+  sourceContextId    String?
+  marketTitle        String?
+  outcomeLabel       String?
+  status             String    @default("DRAFT")
+  reviewJson         Json?
+  priceSnapshot      String?
+  orderFingerprint   String?
+  signingPayloadJson Json?
+  signingExpiresAt   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("order_draft")
+}
+
+// Single-use, short-lived secure confirmation token (README 12.2). Only a hash
+// is stored; bound to user/draft/source.
+model SecureActionToken {
+  id           String    @id @default(cuid())
+  tokenHash    String    @unique
+  draftId      String
+  userId       String
+  source       String
+  sourceUserId String?
+  purpose      String    @default("ORDER_SIGN")
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([draftId])
+  @@map("secure_action_token")
+}
+
+// Idempotency ledger for order submission (README 12.4).
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  key         String
+  requestHash String
+  receiptJson Json
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, key])
+  @@map("idempotency_record")
+}
+
+// Immutable order submission receipt. executionPrice is a historical value.
+model OrderReceipt {
+  id              String   @id @default(cuid())
+  userId          String
+  draftId         String?
+  venue           Venue
+  externalOrderId String
+  executionPrice  String?
+  receiptJson     Json
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@map("order_receipt")
+}
+
 model AuditEvent {
   id            String   @id @default(cuid())
   userId        String?

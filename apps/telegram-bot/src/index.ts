@@ -60,9 +60,43 @@ async function main(): Promise<void> {
     );
   });
 
+  bot.command("buy", async (ctx) => {
+    const telegramUserId = ctx.from ? String(ctx.from.id) : undefined;
+    if (!telegramUserId) {
+      await ctx.reply("Could not read your Telegram id.");
+      return;
+    }
+    // /buy <account> <market> <outcome> <amountUsd> <price>
+    const parts = (ctx.match ?? "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 5) {
+      await ctx.reply("Usage: /buy <account> <market> <outcome> <amountUsd> <price>");
+      return;
+    }
+    const [accountId, market, outcome, amount, price] = parts;
+    const result = await internal.createOrderDraft(telegramUserId, {
+      venue: "POLYMARKET",
+      venueAccountId: accountId!,
+      instrumentType: "PREDICTION_BINARY",
+      externalMarketId: market!,
+      externalOutcomeId: outcome!,
+      side: "BUY",
+      orderType: "LIMIT",
+      amountType: "USD",
+      amount: amount!,
+      limitPrice: price!,
+    });
+    await ctx.reply(
+      result.ok
+        ? `Order prepared: ~${result.review.estimatedShares} shares, max loss $${result.review.maxLoss}.\nReview & Sign Securely: ${result.confirmUrl}\nThe order is only placed after you sign in your wallet on the website.`
+        : result.status === 404
+          ? "Link your account on the website first, then /start TOKEN."
+          : "Could not prepare that order. Please try again.",
+    );
+  });
+
   bot.command("help", async (ctx) => {
     await ctx.reply(
-      "Commands: /start TOKEN to link your account. Wallet-authorized orders are always signed securely on the website.",
+      "Commands: /start TOKEN to link your account; /buy to prepare an order (you sign securely on the website). Wallet-authorized orders are always signed on the website.",
     );
   });
 

@@ -11,8 +11,49 @@ export type CompleteLinkOutcome =
   | { ok: true; userId: string; alreadyLinked: boolean }
   | { ok: false; code?: string; status: number };
 
+export interface OrderDraftInput {
+  venue: "POLYMARKET";
+  venueAccountId: string;
+  instrumentType: "PREDICTION_BINARY";
+  externalMarketId: string;
+  externalOutcomeId?: string;
+  side: "BUY" | "SELL";
+  orderType: "LIMIT" | "MARKET";
+  amountType: "USD";
+  amount: string;
+  limitPrice?: string;
+  marketTitle?: string;
+}
+
+export type CreateDraftOutcome =
+  | { ok: true; confirmUrl: string; review: { estimatedShares: string; maxLoss: string } }
+  | { ok: false; code?: string; status: number };
+
 export function createInternalClient(config: InternalClientConfig) {
   return {
+    async createOrderDraft(
+      externalUserId: string,
+      draft: OrderDraftInput,
+    ): Promise<CreateDraftOutcome> {
+      const res = await fetch(`${config.baseUrl}/api/v1/internal/order-drafts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-internal-secret": config.secret },
+        body: JSON.stringify({ provider: "DISCORD", externalUserId, draft }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          data: { confirmUrl: string; review: { estimatedShares: string; maxLoss: string } };
+        };
+        return { ok: true, confirmUrl: data.data.confirmUrl, review: data.data.review };
+      }
+      let code: string | undefined;
+      try {
+        code = ((await res.json()) as { code?: string; error?: string }).code;
+      } catch {
+        code = undefined;
+      }
+      return { ok: false, status: res.status, ...(code ? { code } : {}) };
+    },
     async completeLink(
       provider: "DISCORD" | "TELEGRAM",
       code: string,
