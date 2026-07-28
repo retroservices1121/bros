@@ -55,7 +55,23 @@ columns · stream reconnects after interruption (unit-proven in `stream.test.ts`
 **Follow-ups:** exact Gamma/CLOB/WS field shapes pinned against live docs at integration time
 (`docs/integration-versions.md`); optional worker-side stream supervision for shared subscriptions.
 
-## Milestone 3 — Alerts
+## Milestone 3 — Alerts ✅ (in progress)
+
+- [x] `@app/alert-engine` — deterministic evaluation (price/spread/volume/liquidity/status),
+      cooldowns, cross-restart dedup via a persisted unique `dedupeKey`; ports + in-memory fakes + Prisma adapters
+- [x] Prisma: `alert_trigger` (unique dedupeKey), `notification_delivery` (outbox); alerts
+      denormalize venue/market for stream-index lookup
+- [x] Alert CRUD API: `GET/POST/PATCH/DELETE /alerts`, `POST /alerts/:id/test`
+- [x] Notification feed API (WEB channel): `GET /notifications`, `POST /notifications/:id/read`, `/read-all`
+- [x] Worker alert runtime: subscribes to venue stream for markets with active alerts → engine
+- [x] Delivery routing to web/discord/telegram (outbox); WEB delivered in-app immediately
+
+**Acceptance:** a live threshold triggers **once** · a worker restart does not cause duplicate
+alerts — both unit-proven in `engine.test.ts` (dedupe survives a new engine instance).
+
+**Follow-ups:** Discord/Telegram outbox rows (status PENDING) need a bot delivery step to push DMs
+(requires bot tokens); web notifications UI. Position/order alerts arrive with M4 streams.
+
 ## Milestone 4 — Portfolio and journal
 ## Milestone 5 — Non-custodial order flow
 ## Milestone 6 — Polymarket live execution

@@ -1,42 +1,37 @@
 import { bootstrapEnv, createFeatureFlagService, resolveFeatureFlags } from "@app/config";
+import { createAlertRuntime } from "./alert-runtime";
 
 /**
- * Worker service (README 7). Responsibilities in later milestones: alert
- * evaluation, order-status reconciliation, notification delivery, expired-intent
- * cleanup, scheduled summaries, challenge recalculation, stream supervision.
- *
- * Milestone 0: a supervised heartbeat loop with graceful shutdown.
+ * Worker service (README 7). Milestone 3 wires alert evaluation: a runtime
+ * subscribes to venue market streams and evaluates live events through the
+ * deterministic alert engine (cooldowns + cross-restart dedup enforced against
+ * persisted state).
  */
+function log(msg: string, extra: Record<string, unknown> = {}): void {
+  // eslint-disable-next-line no-console
+  console.log(JSON.stringify({ level: "info", service: "worker", msg, ...extra }));
+}
+
 async function main(): Promise<void> {
   const env = bootstrapEnv();
   const flags = createFeatureFlagService(resolveFeatureFlags(env));
 
-  // eslint-disable-next-line no-console
-  console.log(
-    JSON.stringify({
-      level: "info",
-      service: "worker",
-      msg: "worker started",
-      alertsEnabled: flags.isEnabled("alerts"),
-    }),
-  );
+  log("worker started", { alertsEnabled: flags.isEnabled("alerts") });
 
-  let running = true;
-  const heartbeat = setInterval(() => {
-    if (!running) return;
-    // Placeholder for scheduled jobs. Real jobs land in Milestone 3+.
-  }, 30_000);
+  const alerts = createAlertRuntime(env, flags);
+  await alerts.start();
 
   const shutdown = (signal: string): void => {
-    running = false;
-    clearInterval(heartbeat);
-    // eslint-disable-next-line no-console
-    console.log(JSON.stringify({ level: "info", service: "worker", msg: "shutdown", signal }));
-    process.exit(0);
+    log("shutdown", { signal });
+    void alerts.stop().finally(() => process.exit(0));
   };
 
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
-void main();
+void main().catch((error) => {
+  // eslint-disable-next-line no-console
+  console.error(JSON.stringify({ level: "error", service: "worker", msg: "fatal", error: String(error) }));
+  process.exit(1);
+});

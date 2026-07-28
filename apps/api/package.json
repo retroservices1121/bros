@@ -13,6 +13,7 @@
     "clean": "rimraf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
+    "@app/alert-engine": "workspace:*",
     "@app/auth": "workspace:*",
     "@app/config": "workspace:*",
     "@app/database": "workspace:*",
