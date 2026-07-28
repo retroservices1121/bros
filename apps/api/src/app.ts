@@ -34,7 +34,12 @@ import { createPrismaVenueAccountStore } from "./venue-accounts/prisma-store";
 import type { VenueAccountStore } from "./venue-accounts/store";
 import { createPrismaJournalStore } from "./journal/prisma-store";
 import type { JournalStore } from "./journal/store";
+import { registerOrderFlowRoutes } from "./routes/order-flow";
+import { registerOrderFlowInternalRoutes, type IdentityResolver } from "./routes/order-flow-internal";
+import { createOrderFlowService } from "./signing/context";
 import { createPrismaNotifier, type Notifier } from "@app/alert-engine";
+import type { OrderFlowService } from "@app/signing";
+import { createPrismaUserStore } from "@app/auth";
 import { prisma } from "@app/database";
 
 export interface BuildAppOptions {
@@ -57,6 +62,10 @@ export interface BuildAppOptions {
   venueAccountStore?: VenueAccountStore;
   /** Injected trade-journal store (defaults to Prisma-backed). */
   journalStore?: JournalStore;
+  /** Injected order-flow service (defaults to Prisma + registry backed). */
+  orderFlow?: OrderFlowService;
+  /** Injected identity resolver for bot-initiated drafts (defaults to Prisma). */
+  identityResolver?: IdentityResolver;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -103,6 +112,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const notifier = options.notifier ?? createPrismaNotifier(prisma);
   const venueAccountStore = options.venueAccountStore ?? createPrismaVenueAccountStore();
   const journalStore = options.journalStore ?? createPrismaJournalStore();
+  const orderFlow = options.orderFlow ?? createOrderFlowService(env, registry, venueAccountStore);
+  const identityResolver: IdentityResolver =
+    options.identityResolver ??
+    (() => {
+      const users = createPrismaUserStore(prisma);
+      return {
+        resolveUserId: (provider, externalUserId) =>
+          users.findUserIdByIdentity(provider, externalUserId),
+      };
+    })();
 
   app.decorate("appEnv", env);
   app.decorate("featureFlags", flags);
@@ -123,6 +142,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await registerPortfolioRoutes(app, { ctx: authContext, venues: registry, accounts: venueAccountStore });
   await registerJournalRoutes(app, { env, ctx: authContext, store: journalStore });
   await registerAnalyticsRoutes(app, { ctx: authContext, store: journalStore });
+  await registerOrderFlowRoutes(app, { env, ctx: authContext, flow: orderFlow });
+  await registerOrderFlowInternalRoutes(app, { env, flow: orderFlow, identity: identityResolver });
 
   return app;
 }

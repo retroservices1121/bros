@@ -68,6 +68,9 @@ importers:
       '@app/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@app/signing':
+        specifier: workspace:*
+        version: link:../../packages/signing
       '@app/venue-core':
         specifier: workspace:*
         version: link:../../packages/venue-core
@@ -307,6 +310,25 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
     devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/signing:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@app/venue-core':
+        specifier: workspace:*
+        version: link:../venue-core
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

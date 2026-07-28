@@ -19,6 +19,7 @@
     "@app/config": "workspace:*",
     "@app/database": "workspace:*",
     "@app/domain": "workspace:*",
+    "@app/signing": "workspace:*",
     "@app/venue-core": "workspace:*",
     "@app/venue-polymarket": "workspace:*",
     "@fastify/cookie": "^11.0.1",
