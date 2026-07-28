@@ -50,6 +50,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@app/alert-engine':
+        specifier: workspace:*
+        version: link:../../packages/alert-engine
       '@app/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -177,15 +180,24 @@ importers:
 
   apps/worker:
     dependencies:
+      '@app/alert-engine':
+        specifier: workspace:*
+        version: link:../../packages/alert-engine
       '@app/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@app/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@app/domain':
         specifier: workspace:*
         version: link:../../packages/domain
       '@app/venue-core':
         specifier: workspace:*
         version: link:../../packages/venue-core
+      '@app/venue-polymarket':
+        specifier: workspace:*
+        version: link:../../packages/venue-polymarket
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -196,6 +208,25 @@ importers:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
+
+  packages/alert-engine:
+    dependencies:
+      '@app/database':
+        specifier: workspace:*
+        version: link:../database
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
 
   packages/auth:
     dependencies:

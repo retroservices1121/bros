@@ -223,12 +223,72 @@ model Alert {
   isEnabled         Boolean            @default(true)
   cooldownSeconds   Int                @default(60)
   lastTriggeredAt   DateTime?
+  // Denormalized venue/market for stream-index lookup (stable identifiers only).
+  venue             Venue?
+  externalMarketId  String?
+  externalOutcomeId String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
+  triggers AlertTrigger[]
+
   @@index([userId])
   @@index([marketReferenceId])
+  @@index([venue, externalMarketId])
   @@map("alert")
+}
+
+// An alert firing. `dedupeKey` is unique, giving idempotent recording across
+// worker restarts and concurrent evaluators (README 16 — deduplicate).
+model AlertTrigger {
+  id            String    @id @default(cuid())
+  alertId       String
+  alert         Alert     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  dedupeKey     String    @unique
+  observedValue String?
+  triggeredAt   DateTime
+  createdAt     DateTime  @default(now())
+
+  deliveries NotificationDelivery[]
+
+  @@index([alertId])
+  @@map("alert_trigger")
+}
+
+enum NotificationChannel {
+  WEB
+  DISCORD
+  TELEGRAM
+}
+
+enum NotificationStatus {
+  PENDING
+  DELIVERED
+  READ
+  FAILED
+}
+
+// Delivery record / in-app outbox. Web notifications are read from here;
+// Discord/Telegram rows are an outbox for the delivery worker.
+model NotificationDelivery {
+  id             String              @id @default(cuid())
+  userId         String
+  alertTriggerId String?
+  alertTrigger   AlertTrigger?       @relation(fields: [alertTriggerId], references: [id], onDelete: SetNull)
+  channel        NotificationChannel
+  status         NotificationStatus  @default(PENDING)
+  title          String
+  body           String
+  target         String?
+  attempts       Int                 @default(0)
+  lastError      String?
+  createdAt      DateTime            @default(now())
+  deliveredAt    DateTime?
+  readAt         DateTime?
+
+  @@index([userId, status])
+  @@index([status])
+  @@map("notification_delivery")
 }
 
 model AuditEvent {
