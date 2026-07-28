@@ -26,6 +26,8 @@ export interface PolymarketConfig {
   gammaUrl: string;
   /** Market WebSocket URL, e.g. wss://ws-subscriptions-clob.polymarket.com/ws */
   wsUrl: string;
+  /** Public data API base for address-based positions, e.g. https://data-api.polymarket.com */
+  dataApiUrl?: string;
   /** Platform-owned builder attribution (fee earning). */
   builder?: PolymarketBuilderConfig;
   /** Per-request timeout in ms (default 8000). */

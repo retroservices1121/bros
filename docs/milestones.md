@@ -72,7 +72,24 @@ alerts — both unit-proven in `engine.test.ts` (dedupe survives a new engine in
 **Follow-ups:** Discord/Telegram outbox rows (status PENDING) need a bot delivery step to push DMs
 (requires bot tokens); web notifications UI. Position/order alerts arrive with M4 streams.
 
-## Milestone 4 — Portfolio and journal
+## Milestone 4 — Portfolio and journal ✅ (in progress)
+
+- [x] Address-based Polymarket portfolio via public Data API (`getPortfolio`) — live, never persisted
+- [x] `@app/analytics` — deterministic, decimal-safe: realized P&L, win rate, avg winner/loser,
+      profit factor, largest win/loss, streaks, max drawdown, holding times, ROI; grouping (by tag/venue/entry-range)
+- [x] Prisma: `TradeJournal` model (user trade history; decimal-as-string; execution values historical)
+- [x] Venue accounts CRUD (`/venue-accounts`) — non-secret identity only
+- [x] Portfolio API: `GET /portfolio` (aggregated, per-account isolation), `/positions`, `/orders`
+- [x] Journal API: `GET /journal`, `/trades`, `GET/PATCH /journal/:id` (tags/notes), `/journal/tags`
+- [x] Analytics API: `/analytics/summary`, `/by-tag`, `/by-venue`, `/by-entry-range`
+- [x] Stores follow the port + in-memory + Prisma pattern (DB-free tests)
+
+**Acceptance:** the user sees a unified portfolio aggregated from live venue APIs, with **no live
+market prices stored in PostgreSQL** — trade history and analytics come from user records only.
+
+**Follow-ups:** open orders + trade receipts populate on live execution (M6); by-category analytics
+once category is captured on the market reference.
+
 ## Milestone 5 — Non-custodial order flow
 ## Milestone 6 — Polymarket live execution
 ## Milestone 7 — Risk and challenge mode

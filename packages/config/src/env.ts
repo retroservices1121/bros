@@ -47,6 +47,7 @@ export const envSchema = z.object({
 
   POLYMARKET_CLOB_URL: z.string().url().default("https://clob.polymarket.com"),
   POLYMARKET_GAMMA_URL: z.string().url().default("https://gamma-api.polymarket.com"),
+  POLYMARKET_DATA_URL: z.string().url().default("https://data-api.polymarket.com"),
   POLYMARKET_WS_URL: z
     .string()
     .url()

@@ -26,6 +26,20 @@ const BOOK = {
   asks: [{ price: "0.61", size: "50" }],
 };
 
+const POSITIONS = [
+  {
+    asset: "111",
+    conditionId: "cond1",
+    size: "100",
+    avgPrice: "0.4",
+    curPrice: "0.6",
+    currentValue: "60",
+    cashPnl: "20",
+    title: "Will X happen?",
+    outcome: "Yes",
+  },
+];
+
 function jsonResponse(payload: unknown): HttpResponse {
   return {
     ok: true,
@@ -39,6 +53,7 @@ function makeFetch(): FetchLike & { calls: string[] } {
   const calls: string[] = [];
   const impl = (async (url: string) => {
     calls.push(url);
+    if (url.includes("/positions")) return jsonResponse(POSITIONS);
     if (/\/markets\/[^?]+/.test(url)) return jsonResponse(MARKET);
     if (url.includes("/markets")) return jsonResponse([MARKET]);
     if (url.includes("/book")) return jsonResponse(BOOK);
@@ -101,6 +116,28 @@ describe("PolymarketAdapter — live market data", () => {
     expect(book.bids[0]!.price).toBe("0.59");
     expect(book.asks[0]!.price).toBe("0.61");
     expect(book.outcomeId).toBe("111");
+  });
+
+  it("reads an address-based portfolio from the data API", async () => {
+    const adapter = new PolymarketAdapter(
+      { ...CONFIG, dataApiUrl: "https://data.test" },
+      { fetch: makeFetch() },
+    );
+    const account = {
+      id: "a",
+      userId: "u",
+      venue: "POLYMARKET" as const,
+      displayName: "Main",
+      publicAccountIdentifier: "0xabc",
+      walletAddress: "0xabc",
+      connectionStatus: "CONNECTED" as const,
+    };
+    const portfolio = await adapter.getPortfolio(account);
+    expect(portfolio.equity).toBe("60");
+    expect(portfolio.positions).toHaveLength(1);
+    expect(portfolio.positions[0]!.quantity).toBe("100");
+    expect(portfolio.positions[0]!.unrealizedPnl).toBe("20");
+    expect(portfolio.meta.sourceVenue).toBe("POLYMARKET");
   });
 
   it("rejects trading operations until the trading milestones", async () => {

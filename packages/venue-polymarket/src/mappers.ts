@@ -4,11 +4,13 @@ import type {
   LiveMarketDetail,
   LiveMarketSummary,
   LiveOrderBook,
+  LivePortfolio,
+  LivePosition,
   MarketOutcome,
   MarketStatus,
   OrderBookLevel,
 } from "@app/domain";
-import { compare, isValidDecimalString } from "@app/domain";
+import { add, compare, isValidDecimalString } from "@app/domain";
 
 /**
  * Response mappers for Polymarket Gamma (market catalog) and CLOB (order book).
@@ -138,6 +140,68 @@ function toLevels(raw: { price: string; size: string }[] | undefined): OrderBook
   return (raw ?? [])
     .filter((l) => isValidDecimalString(l.price) && isValidDecimalString(l.size))
     .map((l) => ({ price: l.price, size: l.size }));
+}
+
+/** Polymarket Data API position (address-based; README 11). */
+export const dataPositionSchema = z
+  .object({
+    asset: z.string().optional(),
+    conditionId: z.string().optional(),
+    size: stringOrNumber.optional(),
+    avgPrice: stringOrNumber.optional(),
+    curPrice: stringOrNumber.optional(),
+    currentValue: stringOrNumber.optional(),
+    cashPnl: stringOrNumber.optional(),
+    title: z.string().optional(),
+    outcome: z.string().optional(),
+  })
+  .passthrough();
+
+export type DataPosition = z.infer<typeof dataPositionSchema>;
+
+export function mapDataPosition(p: DataPosition): LivePosition | null {
+  if (!p.conditionId || p.size === undefined || p.avgPrice === undefined) return null;
+  const pos: LivePosition = {
+    venue: "POLYMARKET",
+    externalMarketId: p.conditionId,
+    instrumentType: "PREDICTION_BINARY",
+    marketTitle: p.title ?? p.outcome ?? p.conditionId,
+    side: "BUY",
+    quantity: p.size,
+    averageEntryPrice: p.avgPrice,
+  };
+  if (p.asset) pos.externalOutcomeId = p.asset;
+  if (p.curPrice !== undefined && isValidDecimalString(p.curPrice)) pos.currentPrice = p.curPrice;
+  if (p.cashPnl !== undefined && isValidDecimalString(p.cashPnl)) pos.unrealizedPnl = p.cashPnl;
+  return pos;
+}
+
+export function mapPortfolio(
+  positions: LivePosition[],
+  accountRef: string,
+  equity: string,
+  nowIso: string,
+): LivePortfolio {
+  return {
+    venue: "POLYMARKET",
+    accountRef,
+    equity,
+    balances: [],
+    positions,
+    openOrders: [],
+    meta: makeMeta(nowIso),
+  };
+}
+
+/** Sum position current values into an equity figure (decimal-safe). */
+export function sumEquity(rawPositions: DataPosition[]): string {
+  let total = "0";
+  for (const p of rawPositions) {
+    if (p.currentValue !== undefined && isValidDecimalString(p.currentValue)) {
+      total = add(total, p.currentValue);
+    }
+  }
+  return total;
 }
 
 export function mapClobBook(

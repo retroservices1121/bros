@@ -25,10 +25,15 @@ import { hasBuilderAttribution, type PolymarketConfig } from "./config";
 import { globalFetch, httpGetJson, type FetchLike } from "./http";
 import {
   clobBookSchema,
+  dataPositionSchema,
   gammaMarketSchema,
   mapClobBook,
+  mapDataPosition,
   mapGammaDetail,
   mapGammaSummary,
+  mapPortfolio,
+  sumEquity,
+  type DataPosition,
 } from "./mappers";
 import { buildSubscribeFrame, parseMarketMessage } from "./market-stream";
 import { createWsSocketFactory } from "./ws-factory";
@@ -80,6 +85,7 @@ export class PolymarketAdapter implements VenueAdapter {
   private readonly cache: TtlCache;
   private readonly now: () => Date;
   private readonly socketFactory: SocketFactory;
+  private readonly dataApiUrl: string;
 
   constructor(
     private readonly config: PolymarketConfig,
@@ -89,6 +95,7 @@ export class PolymarketAdapter implements VenueAdapter {
     this.cache = deps.cache ?? new MemoryTtlCache();
     this.now = deps.now ?? (() => new Date());
     this.socketFactory = deps.socketFactory ?? createWsSocketFactory(config.wsUrl);
+    this.dataApiUrl = config.dataApiUrl ?? "https://data-api.polymarket.com";
   }
 
   getCapabilities(): VenueCapabilities {
@@ -176,14 +183,34 @@ export class PolymarketAdapter implements VenueAdapter {
   }
 
   async getPortfolio(
-    _account: LinkedVenueAccount,
+    account: LinkedVenueAccount,
     _context?: RequestContext,
   ): Promise<LivePortfolio> {
-    throw new VenueError(
-      "UNSUPPORTED_OPERATION",
-      "Address-based portfolio arrives in Milestone 4",
-      { venue: "POLYMARKET" },
-    );
+    const address = account.walletAddress ?? account.publicAccountIdentifier;
+    if (!address) {
+      throw new VenueError("UNSUPPORTED_OPERATION", "No wallet address for account", {
+        venue: "POLYMARKET",
+      });
+    }
+    const key = `pm:positions:${address.toLowerCase()}`;
+    const { value, meta } = await this.cache.getOrLoad(key, TTL.market, async () => {
+      const url = `${trimSlash(this.dataApiUrl)}/positions?user=${encodeURIComponent(address)}`;
+      const payload = await httpGetJson(this.fetch, url, {
+        endpointClass: "data.positions",
+        ...(this.config.requestTimeoutMs ? { timeoutMs: this.config.requestTimeoutMs } : {}),
+      });
+      const rawList: DataPosition[] = Array.isArray(payload)
+        ? payload
+            .map((p) => dataPositionSchema.safeParse(p))
+            .filter((r): r is { success: true; data: DataPosition } => r.success)
+            .map((r) => r.data)
+        : [];
+      const positions = rawList
+        .map((p) => mapDataPosition(p))
+        .filter((p): p is NonNullable<typeof p> => p !== null);
+      return mapPortfolio(positions, address, sumEquity(rawList), this.now().toISOString());
+    });
+    return this.restamp(value, meta.ageMs);
   }
 
   async prepareOrder(
