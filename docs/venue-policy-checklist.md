@@ -14,6 +14,10 @@ Complete before enabling live trading for a venue (README 24).
 
 ## Polymarket
 
-- [ ] CLOB order submission flow validated against current docs.
-- [ ] Builder Program enrollment confirmed.
-- [ ] Signed-order verification matches on-chain domain/chainId.
+- [x] CLOB order submission flow implemented against current docs (EIP-712 Order + `POST /order`).
+- [x] Builder attribution embedded in the signed order (`builder` bytes32) and verified intact.
+- [x] Signed-order verification matches on-chain domain/chainId (137, CTF Exchange).
+- [ ] Builder Program enrollment confirmed; real builder code provisioned.
+- [ ] Amount decimals / neg-risk domain / signatureType cross-checked vs `@polymarket/client`.
+- [ ] Client-side CLOB credential derivation (CLIENT_ONLY) validated end-to-end.
+- [ ] Allowlisted beta with `FEATURE_LIVE_TRADING=true` only after security review.

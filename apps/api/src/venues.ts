@@ -18,6 +18,9 @@ export function createVenueRegistry(env: Env, flags: FeatureFlagService): VenueA
         gammaUrl: env.POLYMARKET_GAMMA_URL,
         wsUrl: env.POLYMARKET_WS_URL,
         dataApiUrl: env.POLYMARKET_DATA_URL,
+        // Live trading requires BOTH the venue trading flag and the global
+        // kill switch (README 24). Builder attribution is attached at prepare.
+        tradingEnabled: flags.isLiveTradingEnabled(),
         builder: {
           ...(env.POLYMARKET_BUILDER_CODE ? { builderCode: env.POLYMARKET_BUILDER_CODE } : {}),
           ...(env.POLYMARKET_BUILDER_API_KEY ? { apiKey: env.POLYMARKET_BUILDER_API_KEY } : {}),

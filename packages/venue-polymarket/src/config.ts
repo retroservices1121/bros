@@ -32,6 +32,12 @@ export interface PolymarketConfig {
   builder?: PolymarketBuilderConfig;
   /** Per-request timeout in ms (default 8000). */
   requestTimeoutMs?: number;
+  /**
+   * Live trading kill switch. Must be true (gated by FEATURE_POLYMARKET_TRADING
+   * AND FEATURE_LIVE_TRADING) for prepare/verify/submit to operate; otherwise
+   * those methods reject with UNSUPPORTED_OPERATION (README 24, 25).
+   */
+  tradingEnabled?: boolean;
 }
 
 /** True when builder attribution is configured well enough to earn fees. */

@@ -357,6 +357,9 @@ importers:
       '@app/venue-core':
         specifier: workspace:*
         version: link:../venue-core
+      viem:
+        specifier: ^2.21.55
+        version: 2.55.10(typescript@5.9.3)(zod@3.25.76)
       ws:
         specifier: ^8.18.0
         version: 8.21.0

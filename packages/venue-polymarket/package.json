@@ -21,6 +21,7 @@
   "dependencies": {
     "@app/domain": "workspace:*",
     "@app/venue-core": "workspace:*",
+    "viem": "^2.21.55",
     "ws": "^8.18.0",
     "zod": "^3.24.1"
   },
