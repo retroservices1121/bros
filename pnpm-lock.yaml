@@ -59,6 +59,9 @@ importers:
       '@app/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@app/challenge-engine':
+        specifier: workspace:*
+        version: link:../../packages/challenge-engine
       '@app/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -68,6 +71,9 @@ importers:
       '@app/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@app/risk-engine':
+        specifier: workspace:*
+        version: link:../../packages/risk-engine
       '@app/signing':
         specifier: workspace:*
         version: link:../../packages/signing
@@ -272,6 +278,19 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/challenge-engine:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/config:
     dependencies:
       dotenv:
@@ -309,6 +328,19 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/risk-engine:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
     devDependencies:
       typescript:
         specifier: ^5.7.2

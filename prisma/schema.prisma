@@ -406,6 +406,78 @@ model OrderReceipt {
   @@map("order_receipt")
 }
 
+// User-configurable risk policy (README 18.3). Decimals as strings.
+model UserRiskPolicy {
+  id                            String   @id @default(cuid())
+  userId                        String   @unique
+  maxOrderUsd                   String?
+  maxMarketExposureUsd          String?
+  maxCategoryExposureUsd        String?
+  maxPortfolioAllocationPercent String?
+  maxLeverage                   String?
+  requireStopLossForPerps       Boolean  @default(false)
+  maxDailyLossUsd               String?
+  maxDailyLossPercent           String?
+  blockOnViolation              Boolean  @default(true)
+  createdAt                     DateTime @default(now())
+  updatedAt                     DateTime @updatedAt
+
+  @@map("user_risk_policy")
+}
+
+// A funded/challenge account (README 19, 21).
+model ChallengeAccount {
+  id              String   @id @default(cuid())
+  userId          String
+  venueAccountId  String?
+  provider        String
+  displayName     String
+  startingBalance String
+  status          String   @default("IN_PROGRESS")
+  activeRuleSetId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  ruleSets   ChallengeRuleSet[]
+  dailyStats ChallengeDailyStat[]
+
+  @@index([userId])
+  @@map("challenge_account")
+}
+
+// Versioned rule set — rule changes create a new version (README 34, M7).
+model ChallengeRuleSet {
+  id                      String           @id @default(cuid())
+  challengeAccountId      String
+  challengeAccount        ChallengeAccount @relation(fields: [challengeAccountId], references: [id], onDelete: Cascade)
+  version                 Int
+  profitTarget            String
+  maxDailyLoss            String?
+  maxOverallDrawdown      String?
+  consistencyLimitPercent String?
+  minimumTradingDays      Int?
+  maximumCalendarDays     Int?
+  drawdownMode            String?
+  consistencyFormula      String?
+  createdAt               DateTime         @default(now())
+
+  @@unique([challengeAccountId, version])
+  @@map("challenge_rule_set")
+}
+
+// Per-day realized P&L for a challenge (drives drawdown/consistency).
+model ChallengeDailyStat {
+  id                 String           @id @default(cuid())
+  challengeAccountId String
+  challengeAccount   ChallengeAccount @relation(fields: [challengeAccountId], references: [id], onDelete: Cascade)
+  day                String
+  realizedPnl        String
+  createdAt          DateTime         @default(now())
+
+  @@unique([challengeAccountId, day])
+  @@map("challenge_daily_stat")
+}
+
 model AuditEvent {
   id            String   @id @default(cuid())
   userId        String?
