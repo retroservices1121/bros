@@ -110,6 +110,26 @@ once category is captured on the market reference.
 **authorize**; no server-held key is used; duplicate clicks submit once — all unit/HTTP-proven.
 Runs on the mock adapter (no live execution until M6).
 
-## Milestone 6 — Polymarket live execution
+## Milestone 6 — Polymarket live execution ✅ (in progress)
+
+- [x] Real CLOB order construction (`order-builder.ts`): EIP-712 `Order` struct per the builder docs
+      (salt/maker/signer/tokenId/makerAmount/takerAmount/side/signatureType/timestamp/metadata/builder)
+- [x] **Builder attribution**: the `builder` bytes32 field is embedded before signing so volume is
+      credited to the platform (Builders Program fee earning) — [[polymarket-builder-attribution]]
+- [x] `prepareOrder` returns EIP-712 typed data (JSON-safe) for the browser wallet; decimal-safe amounts (6dp)
+- [x] `verifySignedOrder`: viem `verifyTypedData` recovers to signer **and** asserts the builder field
+      is intact (fee protection) — server never signs with a user key
+- [x] `submitSignedOrder`: `POST /order` with L2 HMAC auth headers (`POLY_*`); `cancelOrder`, `getOrderStatus`
+- [x] CLOB L2 auth (`l2-auth.ts`): `HMAC-SHA256(base64Decode(secret), ts+METHOD+path+body)`, urlsafe base64
+- [x] Gated by `tradingEnabled = FEATURE_POLYMARKET_TRADING && FEATURE_LIVE_TRADING` (kill switch)
+- [x] Threat model documented (`docs/threat-model.md`)
+
+**Acceptance (pre-beta):** trade receipt matches venue · user retains wallet custody · no withdrawal
+capability · builder attribution attached. Verified with viem sign/verify round-trips + a fake CLOB.
+
+**Requires before live beta:** real builder + CLOB credentials, official-SDK cross-check of amount
+decimals / neg-risk domain / signatureType, security review, allowlisted beta. Order/fill
+reconciliation is address-based (public data API) under CLIENT_ONLY — a follow-up.
+
 ## Milestone 7 — Risk and challenge mode
 ## Milestone 8 — Perps and Funding adapters

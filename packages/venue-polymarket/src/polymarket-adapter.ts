@@ -20,9 +20,20 @@ import {
   type VenueOrderStatus,
   type VerifiedSignedOrder,
 } from "@app/domain";
+import { createHash, randomBytes } from "node:crypto";
+import { verifyTypedData, type Hex } from "viem";
 import { MemoryTtlCache, ReconnectingStream, type SocketFactory, type TtlCache } from "@app/venue-core";
+import { div, isValidDecimalString, sub, type DecimalString } from "@app/domain";
 import { hasBuilderAttribution, type PolymarketConfig } from "./config";
 import { globalFetch, httpGetJson, type FetchLike } from "./http";
+import { buildL2Headers, type ClobApiCredentials } from "./l2-auth";
+import {
+  buildOrder,
+  orderMessage,
+  orderTypedData,
+  toBuilderBytes32,
+  type PolymarketOrder,
+} from "./order-builder";
 import {
   clobBookSchema,
   dataPositionSchema,
@@ -40,11 +51,17 @@ import { createWsSocketFactory } from "./ws-factory";
 
 export interface PolymarketAdapterDeps {
   fetch?: FetchLike;
+  /** Fetch used for authenticated trading POSTs (defaults to `fetch`). */
+  tradeFetch?: FetchLike;
   cache?: TtlCache;
   /** Clock for ISO meta timestamps (default real). */
   now?: () => Date;
   /** WebSocket socket factory (default: real `ws` at config.wsUrl). */
   socketFactory?: SocketFactory;
+  /** Random uint256 salt generator (injectable for deterministic tests). */
+  saltFn?: () => string;
+  /** Resolve ephemeral CLOB L2 credentials for a linked account (README 11). */
+  clobCredentials?: (account: LinkedVenueAccount) => ClobApiCredentials | undefined;
 }
 
 const TTL = {
@@ -86,16 +103,31 @@ export class PolymarketAdapter implements VenueAdapter {
   private readonly now: () => Date;
   private readonly socketFactory: SocketFactory;
   private readonly dataApiUrl: string;
+  private readonly tradeFetch: FetchLike;
+  private readonly saltFn: () => string;
+  private readonly clobCredentials?: (account: LinkedVenueAccount) => ClobApiCredentials | undefined;
 
   constructor(
     private readonly config: PolymarketConfig,
     deps: PolymarketAdapterDeps = {},
   ) {
     this.fetch = deps.fetch ?? globalFetch;
+    this.tradeFetch = deps.tradeFetch ?? deps.fetch ?? globalFetch;
     this.cache = deps.cache ?? new MemoryTtlCache();
     this.now = deps.now ?? (() => new Date());
     this.socketFactory = deps.socketFactory ?? createWsSocketFactory(config.wsUrl);
     this.dataApiUrl = config.dataApiUrl ?? "https://data-api.polymarket.com";
+    this.saltFn = deps.saltFn ?? (() => defaultSalt());
+    if (deps.clobCredentials) this.clobCredentials = deps.clobCredentials;
+  }
+
+  private assertTradingEnabled(): void {
+    if (!this.config.tradingEnabled) {
+      throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled", {
+        venue: "POLYMARKET",
+        detail: { builderAttribution: this.hasBuilderAttribution() },
+      });
+    }
   }
 
   getCapabilities(): VenueCapabilities {
@@ -213,55 +245,232 @@ export class PolymarketAdapter implements VenueAdapter {
     return this.restamp(value, meta.ageMs);
   }
 
+  /**
+   * Build a CLOB order with Builders Program attribution embedded, and return
+   * the EIP-712 typed data for the browser wallet to sign. The `builder` field
+   * is set here (before signing) so attribution is serialized on-chain.
+   */
   async prepareOrder(
-    _account: LinkedVenueAccount,
-    _intent: UnifiedOrderIntent,
+    account: LinkedVenueAccount,
+    intent: UnifiedOrderIntent,
     _context?: RequestContext,
   ): Promise<PreparedOrder> {
-    // Order preparation (with Builders Program attribution attached) lands in
-    // Milestones 5–6 and stays behind FEATURE_POLYMARKET_TRADING.
-    throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled yet", {
-      venue: "POLYMARKET",
-      detail: { builderAttribution: this.hasBuilderAttribution() },
+    this.assertTradingEnabled();
+    const signer = account.walletAddress ?? account.publicAccountIdentifier;
+    if (!signer) {
+      throw new VenueError("ORDER_REJECTED", "Account has no wallet address", { venue: "POLYMARKET" });
+    }
+    if (!intent.externalOutcomeId) {
+      throw new VenueError("ORDER_REJECTED", "Missing outcome token id", { venue: "POLYMARKET" });
+    }
+    if (intent.side !== "BUY" && intent.side !== "SELL") {
+      throw new VenueError("UNSUPPORTED_OPERATION", "Prediction orders are BUY/SELL only", {
+        venue: "POLYMARKET",
+      });
+    }
+    const price = intent.limitPrice;
+    if (!price) {
+      throw new VenueError("ORDER_REJECTED", "A limit price is required", { venue: "POLYMARKET" });
+    }
+    const size: DecimalString =
+      intent.amountType === "SHARES" ? intent.amount : div(intent.amount, price);
+
+    const order = buildOrder({
+      tokenId: intent.externalOutcomeId,
+      side: intent.side,
+      price,
+      size,
+      signer,
+      ...(this.config.builder?.builderCode ? { builderCode: this.config.builder.builderCode } : {}),
+      timestampSeconds: Math.floor(this.now().getTime() / 1000),
+      salt: this.saltFn(),
     });
+    const typed = orderTypedData(order);
+    const expiresAt = new Date(this.now().getTime() + 5 * 60 * 1000).toISOString();
+
+    return {
+      intentId: intent.id,
+      venue: "POLYMARKET",
+      signingPayload: { typedData: typed, order },
+      orderFingerprint: fingerprintOrder(order),
+      expiresAt,
+      reviewSummary: {
+        market: intent.externalMarketId,
+        side: intent.side,
+        price,
+        size,
+        builderAttributed: String(this.hasBuilderAttribution()),
+      },
+    };
   }
 
+  /**
+   * Verify the wallet signature over the EXACT prepared order and confirm the
+   * builder attribution field was not stripped/altered (fee protection).
+   */
   async verifySignedOrder(
-    _preparedOrder: PreparedOrder,
-    _signedPayload: unknown,
+    preparedOrder: PreparedOrder,
+    signedPayload: unknown,
   ): Promise<VerifiedSignedOrder> {
-    throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled yet", {
+    this.assertTradingEnabled();
+    const payload = signedPayload as { signature?: string };
+    const order = (preparedOrder.signingPayload as { order?: PolymarketOrder }).order;
+    if (!order || !payload?.signature) {
+      throw new VenueError("INVALID_SIGNATURE", "Missing order or signature", { venue: "POLYMARKET" });
+    }
+
+    // Attribution guard: the signed order must still carry our builder code.
+    const expectedBuilder = toBuilderBytes32(this.config.builder?.builderCode);
+    if (order.builder.toLowerCase() !== expectedBuilder.toLowerCase()) {
+      throw new VenueError("ORDER_REJECTED", "Builder attribution mismatch", { venue: "POLYMARKET" });
+    }
+
+    const typed = orderTypedData(order);
+    let valid = false;
+    try {
+      valid = await verifyTypedData({
+        address: order.signer as Hex,
+        domain: typed.domain,
+        types: typed.types,
+        primaryType: "Order",
+        message: orderMessage(order),
+        signature: payload.signature as Hex,
+      } as unknown as Parameters<typeof verifyTypedData>[0]);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      throw new VenueError("INVALID_SIGNATURE", "Signature does not match signer", {
+        venue: "POLYMARKET",
+      });
+    }
+
+    return {
+      intentId: preparedOrder.intentId,
       venue: "POLYMARKET",
-    });
+      signerAddress: order.signer,
+      chainId: 137,
+      signedPayload: { order, signature: payload.signature },
+      orderFingerprint: preparedOrder.orderFingerprint,
+      verifiedAt: this.now().toISOString(),
+    };
   }
 
+  /** Submit the signed, builder-attributed order to the CLOB (`POST /order`). */
   async submitSignedOrder(
-    _account: LinkedVenueAccount,
-    _order: VerifiedSignedOrder,
+    account: LinkedVenueAccount,
+    order: VerifiedSignedOrder,
     _context?: RequestContext,
   ): Promise<VenueOrderReceipt> {
-    throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled yet", {
-      venue: "POLYMARKET",
+    this.assertTradingEnabled();
+    const creds = this.clobCredentials?.(account);
+    if (!creds) {
+      throw new VenueError("AUTH_EXPIRED", "No CLOB credentials for this session", {
+        venue: "POLYMARKET",
+      });
+    }
+    const signed = order.signedPayload as { order: PolymarketOrder; signature: string };
+    const body = JSON.stringify({
+      order: { ...signed.order, signature: signed.signature },
+      owner: creds.apiKey,
+      orderType: "GTC",
     });
+    const path = "/order";
+    const headers = {
+      "content-type": "application/json",
+      ...buildL2Headers({
+        ...creds,
+        address: order.signerAddress,
+        method: "POST",
+        path,
+        body,
+        timestamp: Math.floor(this.now().getTime() / 1000),
+      }),
+    };
+    const res = await this.tradeFetch(`${trimSlash(this.config.clobUrl)}${path}`, { headers });
+    const raw = (await res.json()) as { orderID?: string; orderId?: string; success?: boolean; status?: string };
+    if (!res.ok || raw.success === false) {
+      throw new VenueError("ORDER_REJECTED", "CLOB rejected the order", {
+        venue: "POLYMARKET",
+        httpStatus: res.status,
+      });
+    }
+    return {
+      venue: "POLYMARKET",
+      externalOrderId: raw.orderID ?? raw.orderId ?? order.orderFingerprint,
+      status: mapClobStatus(raw.status),
+      submittedAt: this.now().toISOString(),
+      raw,
+    };
   }
 
   async cancelOrder(
-    _account: LinkedVenueAccount,
-    _request: CancelOrderRequest,
+    account: LinkedVenueAccount,
+    request: CancelOrderRequest,
     _signedPayload?: unknown,
   ): Promise<VenueOrderReceipt> {
-    throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled yet", {
+    this.assertTradingEnabled();
+    const creds = this.clobCredentials?.(account);
+    if (!creds) {
+      throw new VenueError("AUTH_EXPIRED", "No CLOB credentials for this session", { venue: "POLYMARKET" });
+    }
+    const body = JSON.stringify({ orderID: request.externalOrderId });
+    const path = "/order";
+    const headers = {
+      "content-type": "application/json",
+      ...buildL2Headers({
+        ...creds,
+        address: account.walletAddress ?? account.publicAccountIdentifier,
+        method: "DELETE",
+        path,
+        body,
+        timestamp: Math.floor(this.now().getTime() / 1000),
+      }),
+    };
+    const res = await this.tradeFetch(`${trimSlash(this.config.clobUrl)}${path}`, { headers });
+    return {
       venue: "POLYMARKET",
-    });
+      externalOrderId: request.externalOrderId,
+      status: res.ok ? "CANCELLED" : "REJECTED",
+      submittedAt: this.now().toISOString(),
+      raw: await res.json().catch(() => ({})),
+    };
   }
 
   async getOrderStatus(
-    _account: LinkedVenueAccount,
-    _externalOrderId: string,
+    account: LinkedVenueAccount,
+    externalOrderId: string,
   ): Promise<VenueOrderStatus> {
-    throw new VenueError("UNSUPPORTED_OPERATION", "Polymarket trading is not enabled yet", {
-      venue: "POLYMARKET",
+    this.assertTradingEnabled();
+    const creds = this.clobCredentials?.(account);
+    if (!creds) {
+      throw new VenueError("AUTH_EXPIRED", "No CLOB credentials for this session", { venue: "POLYMARKET" });
+    }
+    const path = `/data/order/${encodeURIComponent(externalOrderId)}`;
+    const headers = buildL2Headers({
+      ...creds,
+      address: account.walletAddress ?? account.publicAccountIdentifier,
+      method: "GET",
+      path,
+      body: "",
+      timestamp: Math.floor(this.now().getTime() / 1000),
     });
+    const res = await this.tradeFetch(`${trimSlash(this.config.clobUrl)}${path}`, { headers });
+    const raw = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      size_matched?: string;
+      original_size?: string;
+    };
+    const filled = raw.size_matched ?? "0";
+    const total = raw.original_size ?? "0";
+    return {
+      venue: "POLYMARKET",
+      externalOrderId,
+      status: mapOrderStatus(raw.status),
+      filledSize: filled,
+      remainingSize: total && filled ? subSafe(total, filled) : "0",
+      updatedAt: this.now().toISOString(),
+    };
   }
 
   async streamPublicMarket(
@@ -332,6 +541,69 @@ export class PolymarketAdapter implements VenueAdapter {
 
   private clobUrl(path: string, params: Record<string, string>): string {
     return withQuery(`${trimSlash(this.config.clobUrl)}${path}`, params);
+  }
+}
+
+function defaultSalt(): string {
+  return BigInt(`0x${randomBytes(32).toString("hex")}`).toString();
+}
+
+function fingerprintOrder(order: PolymarketOrder): string {
+  const canonical = [
+    order.tokenId,
+    order.maker,
+    order.signer,
+    order.makerAmount,
+    order.takerAmount,
+    String(order.side),
+    order.builder,
+    order.salt,
+  ].join("|");
+  return `pmfp_${createHash("sha256").update(canonical).digest("hex").slice(0, 32)}`;
+}
+
+function subSafe(total: string, filled: string): string {
+  if (!isValidDecimalString(total) || !isValidDecimalString(filled)) return "0";
+  try {
+    return sub(total, filled);
+  } catch {
+    return "0";
+  }
+}
+
+function mapClobStatus(status?: string): VenueOrderReceipt["status"] {
+  switch ((status ?? "").toLowerCase()) {
+    case "matched":
+    case "filled":
+      return "FILLED";
+    case "partially_filled":
+      return "PARTIALLY_FILLED";
+    case "cancelled":
+    case "canceled":
+      return "CANCELLED";
+    case "rejected":
+      return "REJECTED";
+    default:
+      return "ACCEPTED";
+  }
+}
+
+function mapOrderStatus(status?: string): VenueOrderStatus["status"] {
+  switch ((status ?? "").toLowerCase()) {
+    case "filled":
+    case "matched":
+      return "FILLED";
+    case "partially_filled":
+      return "PARTIALLY_FILLED";
+    case "cancelled":
+    case "canceled":
+      return "CANCELLED";
+    case "rejected":
+      return "REJECTED";
+    case "expired":
+      return "EXPIRED";
+    default:
+      return "OPEN";
   }
 }
 
