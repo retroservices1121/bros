@@ -131,5 +131,20 @@ capability · builder attribution attached. Verified with viem sign/verify round
 decimals / neg-risk domain / signatureType, security review, allowlisted beta. Order/fill
 reconciliation is address-based (public data API) under CLIENT_ONLY — a follow-up.
 
-## Milestone 7 — Risk and challenge mode
+## Milestone 7 — Risk and challenge mode ✅ (in progress)
+
+- [x] `@app/risk-engine` — deterministic pre-trade checks (max order, allocation %, market/category
+      exposure, leverage, stop-loss-for-perps, daily loss $/%; spread/liquidity warnings) →
+      ALLOW/WARN/BLOCK; `blockOnViolation` governs block vs warn
+- [x] Risk validator wired into the order flow's `PreTradeValidator` (runs at review + signing);
+      a violating order is BLOCKed with 403 (unit + HTTP proven)
+- [x] `@app/challenge-engine` — consistency (best-day/total-positive), safe-size calculator
+      (projected consistency/daily-loss/drawdown, max size under budget), challenge summary/status
+- [x] Prisma: `user_risk_policy`, `challenge_account`, **versioned** `challenge_rule_set`, `challenge_daily_stat`
+- [x] API: `GET/PUT /risk/policy`; challenges CRUD + `PATCH` (creates a new rule version) +
+      `/calculate-safe-size` + `/summary`
+- [x] All formulas covered by **boundary** unit tests (at-limit = allow, just-over = block/fail)
+
+**Acceptance:** boundary tests pass · rule changes are versioned (`PATCH` bumps `version`, history kept).
+
 ## Milestone 8 — Perps and Funding adapters

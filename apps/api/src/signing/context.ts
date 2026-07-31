@@ -16,6 +16,8 @@ import {
   createPrismaReceiptStore,
   createPrismaSecureTokenStore,
 } from "./prisma-stores";
+import { createRiskValidator } from "./risk-validator";
+import type { RiskPolicyStore } from "../risk/store";
 
 /** Adapter resolver over the venue registry. */
 export function createAdapterResolver(registry: VenueAdapterRegistry) {
@@ -55,6 +57,7 @@ export function createOrderFlowService(
   env: Env,
   registry: VenueAdapterRegistry,
   accountStore: VenueAccountStore,
+  riskPolicyStore: RiskPolicyStore,
 ): OrderFlowService {
   const config: OrderFlowConfig = { pepper: env.ACTION_TOKEN_PEPPER, appUrl: env.APP_URL };
   return new OrderFlowService(
@@ -67,6 +70,8 @@ export function createOrderFlowService(
       accounts: createAccountResolver(accountStore),
       liveMarket: createLiveMarketPort(registry),
       adapters: createAdapterResolver(registry),
+      // Deterministic risk engine runs at draft/review/submit (README 18).
+      validator: createRiskValidator(riskPolicyStore),
     },
     config,
   );

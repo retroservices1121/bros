@@ -36,7 +36,13 @@ import { createPrismaJournalStore } from "./journal/prisma-store";
 import type { JournalStore } from "./journal/store";
 import { registerOrderFlowRoutes } from "./routes/order-flow";
 import { registerOrderFlowInternalRoutes, type IdentityResolver } from "./routes/order-flow-internal";
+import { registerRiskRoutes } from "./routes/risk";
+import { registerChallengeRoutes } from "./routes/challenges";
 import { createOrderFlowService } from "./signing/context";
+import { createPrismaRiskPolicyStore } from "./risk/prisma-store";
+import type { RiskPolicyStore } from "./risk/store";
+import { createPrismaChallengeStore } from "./challenges/prisma-store";
+import type { ChallengeStore } from "./challenges/store";
 import { createPrismaNotifier, type Notifier } from "@app/alert-engine";
 import type { OrderFlowService } from "@app/signing";
 import { createPrismaUserStore } from "@app/auth";
@@ -66,6 +72,10 @@ export interface BuildAppOptions {
   orderFlow?: OrderFlowService;
   /** Injected identity resolver for bot-initiated drafts (defaults to Prisma). */
   identityResolver?: IdentityResolver;
+  /** Injected risk-policy store (defaults to Prisma-backed). */
+  riskPolicyStore?: RiskPolicyStore;
+  /** Injected challenge store (defaults to Prisma-backed). */
+  challengeStore?: ChallengeStore;
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -112,7 +122,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const notifier = options.notifier ?? createPrismaNotifier(prisma);
   const venueAccountStore = options.venueAccountStore ?? createPrismaVenueAccountStore();
   const journalStore = options.journalStore ?? createPrismaJournalStore();
-  const orderFlow = options.orderFlow ?? createOrderFlowService(env, registry, venueAccountStore);
+  const riskPolicyStore = options.riskPolicyStore ?? createPrismaRiskPolicyStore();
+  const challengeStore = options.challengeStore ?? createPrismaChallengeStore();
+  const orderFlow =
+    options.orderFlow ?? createOrderFlowService(env, registry, venueAccountStore, riskPolicyStore);
   const identityResolver: IdentityResolver =
     options.identityResolver ??
     (() => {
@@ -144,6 +157,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await registerAnalyticsRoutes(app, { ctx: authContext, store: journalStore });
   await registerOrderFlowRoutes(app, { env, ctx: authContext, flow: orderFlow });
   await registerOrderFlowInternalRoutes(app, { env, flow: orderFlow, identity: identityResolver });
+  await registerRiskRoutes(app, { env, ctx: authContext, store: riskPolicyStore });
+  await registerChallengeRoutes(app, { env, ctx: authContext, store: challengeStore });
 
   return app;
 }
