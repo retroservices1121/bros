@@ -34,6 +34,23 @@ describe("Gamma market mapping", () => {
     expect(summary.category).toBe("crypto");
     expect(summary.canonicalUrl).toContain("will-x-happen");
     expect(summary.meta.sourceVenue).toBe("POLYMARKET");
+    // Event id AND title are both needed to group a multi-outcome race.
+    expect(summary.externalEventId).toBe("ev1");
+    expect(summary.externalEventTitle).toBe("Event");
+  });
+
+  it("omits the event title when the venue does not supply one", () => {
+    const raw = gammaMarketSchema.parse({
+      id: "m3",
+      question: "Standalone?",
+      outcomes: '["Yes","No"]',
+      outcomePrices: '["0.5","0.5"]',
+      clobTokenIds: '["1","2"]',
+      active: true,
+    });
+    const summary = mapGammaSummary(raw, NOW);
+    expect(summary.externalEventId).toBeUndefined();
+    expect(summary.externalEventTitle).toBeUndefined();
   });
 
   it("marks closed markets as CLOSED and multi-outcome markets accordingly", () => {

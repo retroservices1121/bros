@@ -104,6 +104,8 @@ export function mapGammaSummary(m: GammaMarket, nowIso: string): LiveMarketSumma
   };
   const eventId = m.events?.[0]?.id;
   if (eventId) summary.externalEventId = eventId;
+  const eventTitle = m.events?.[0]?.title;
+  if (eventTitle) summary.externalEventTitle = eventTitle;
   if (m.category) summary.category = m.category;
   if (m.volume !== undefined && isValidDecimalString(m.volume)) summary.volume = m.volume;
   if (m.liquidity !== undefined && isValidDecimalString(m.liquidity)) summary.liquidity = m.liquidity;
