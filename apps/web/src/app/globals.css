@@ -3,9 +3,33 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  @apply bg-neutral-950 text-neutral-100 antialiased;
+  @apply bg-blue text-cream antialiased;
+  font-family: theme("fontFamily.sans");
+}
+
+@layer components {
+  /* Uppercase mono micro-labels used across the masthead, issue bar and cards. */
+  .label-mono {
+    @apply font-mono uppercase tracking-meta;
+  }
+
+  .rule-cream {
+    @apply border-cream/20;
+  }
+
+  /* Horizontal padding matching the handoff's 40px gutter, fluid on small screens. */
+  .gutter {
+    @apply px-5 sm:px-8 lg:px-10;
+  }
+}
+
+/* The design uses hard-edged blocks throughout — no rounded corners except the
+   modal sheet and pills. Keep focus rings visible for keyboard users. */
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }

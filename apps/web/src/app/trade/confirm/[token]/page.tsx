@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Footer, Masthead } from "@/components/chrome";
+import { ActionButton, Kicker } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { getInjectedProvider } from "@/lib/eip1193";
 
@@ -97,70 +99,89 @@ export default function ConfirmPage({ params }: { params: { token: string } }): 
   }
 
   if (status === "loading") {
-    return <main className="mx-auto max-w-md px-6 py-20 text-neutral-400">Loading order…</main>;
+    return (
+      <main className="mx-auto max-w-page">
+        <Masthead />
+        <section className="gutter py-20 text-cream opacity-70">Loading order…</section>
+      </main>
+    );
   }
 
   return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="text-2xl font-bold">Review &amp; sign</h1>
-      <p className="mt-2 text-sm text-neutral-400">
-        Signing is a wallet signature, not a transaction. We never hold your keys.
-      </p>
+    <main className="mx-auto max-w-page">
+      <Masthead />
 
-      {view && (
-        <div className="mt-6 space-y-2 rounded-lg border border-neutral-800 bg-neutral-900/50 p-5 text-sm">
-          <Row label="Market" value={view.review.marketTitle} />
-          {view.review.outcomeLabel && <Row label="Outcome" value={view.review.outcomeLabel} />}
-          <Row label="Side" value={view.review.side} />
-          <Row label="Order type" value={view.review.orderType} />
-          <Row label="Price" value={view.review.price} />
-          <Row label="Amount (USD)" value={`$${view.review.amountUsd}`} />
-          <Row label="Estimated shares" value={view.review.estimatedShares} />
-          <Row label="Max loss" value={`$${view.review.maxLoss}`} />
-          <Row label="Potential payout" value={`$${view.review.potentialPayout}`} />
-          <Row label="Estimated fees" value={`$${view.review.estimatedFees}`} />
-          {view.livePrice && <Row label="Live price" value={view.livePrice} />}
+      <section className="gutter border-b-[3px] border-cream py-12">
+        <Kicker>Secure signing</Kicker>
+        <h2 className="mt-5 font-display text-hero font-bold text-balance">
+          Review <span className="font-normal italic">&amp; sign.</span>
+        </h2>
+        <p className="mt-6 max-w-[520px] text-deck opacity-85">
+          Signing is a wallet signature, not a transaction. We never hold your keys.
+        </p>
+      </section>
+
+      <section className="gutter bg-paper py-12 text-ink sm:py-16">
+        <div className="max-w-xl">
+          {view && (
+            <div className="border-2 border-ink bg-cream">
+              <Row label="Market" value={view.review.marketTitle} />
+              {view.review.outcomeLabel && (
+                <Row label="Outcome" value={view.review.outcomeLabel} />
+              )}
+              <Row label="Side" value={view.review.side} />
+              <Row label="Order type" value={view.review.orderType} />
+              <Row label="Price" value={view.review.price} />
+              <Row label="Amount (USD)" value={`$${view.review.amountUsd}`} />
+              <Row label="Estimated shares" value={view.review.estimatedShares} />
+              <Row label="Max loss" value={`$${view.review.maxLoss}`} />
+              <Row label="Potential payout" value={`$${view.review.potentialPayout}`} />
+              <Row label="Estimated fees" value={`$${view.review.estimatedFees}`} />
+              {view.livePrice && <Row label="Live price" value={view.livePrice} />}
+            </div>
+          )}
+
+          {view?.requiresReview && (
+            <p className="mt-5 border-2 border-ink bg-ink/5 p-4 text-sm text-ink">
+              The price moved since this order was prepared. Please re-create the order to
+              continue.
+            </p>
+          )}
+
+          <ActionButton
+            tone="ink"
+            className="mt-6 w-full"
+            onClick={() => void signAndSubmit()}
+            disabled={status !== "ready" || Boolean(view?.requiresReview)}
+          >
+            {status === "ready" && "Sign & submit →"}
+            {status === "signing" && "Check your wallet…"}
+            {status === "submitting" && "Submitting…"}
+            {status === "done" && "Submitted ✓"}
+            {status === "error" && "Try again"}
+          </ActionButton>
+
+          {status === "done" && orderId && (
+            <p className="mt-6 border-2 border-pos/40 bg-pos/5 p-4 text-sm text-ink">
+              Order submitted. Receipt id: <span className="font-mono text-xs">{orderId}</span>
+            </p>
+          )}
+          {error && (
+            <p className="mt-6 border-2 border-neg/40 bg-neg/5 p-4 text-sm text-neg">{error}</p>
+          )}
         </div>
-      )}
+      </section>
 
-      {view?.requiresReview && (
-        <p className="mt-4 rounded-md border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-300">
-          The price moved since this order was prepared. Please re-create the order to continue.
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={() => void signAndSubmit()}
-        disabled={status !== "ready" || Boolean(view?.requiresReview)}
-        className="mt-6 w-full rounded-md bg-emerald-500 px-4 py-3 font-semibold text-neutral-950 transition hover:bg-emerald-400 disabled:opacity-60"
-      >
-        {status === "ready" && "Sign & submit"}
-        {status === "signing" && "Check your wallet…"}
-        {status === "submitting" && "Submitting…"}
-        {status === "done" && "Submitted ✓"}
-        {status === "error" && "Try again"}
-      </button>
-
-      {status === "done" && orderId && (
-        <p className="mt-6 rounded-md border border-emerald-900/50 bg-emerald-950/20 p-4 text-sm text-emerald-300">
-          Order submitted. Receipt id: <span className="font-mono">{orderId}</span>
-        </p>
-      )}
-      {error && (
-        <p className="mt-6 rounded-md border border-red-900/50 bg-red-950/20 p-4 text-sm text-red-300">
-          {error}
-        </p>
-      )}
+      <Footer />
     </main>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }): React.ReactElement {
   return (
-    <div className="flex justify-between gap-4">
-      <span className="text-neutral-400">{label}</span>
-      <span className="font-medium">{value}</span>
+    <div className="flex justify-between gap-4 border-b border-ink/15 p-4 text-sm last:border-b-0">
+      <span className="label-mono text-[10px] text-mute">{label}</span>
+      <span className="font-mono font-medium">{value}</span>
     </div>
   );
 }
