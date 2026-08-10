@@ -122,7 +122,8 @@ function startHealthServer(port: number, enabled: boolean, configured: boolean):
     res.writeHead(404, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: "not_found" }));
   });
-  server.listen(port, "0.0.0.0", () => {
+  // "::" binds dual-stack; Railway's private network is IPv6-only.
+  server.listen(port, "::", () => {
     log("health server listening", { port, enabled, configured });
   });
 }
