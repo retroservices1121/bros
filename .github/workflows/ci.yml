@@ -44,4 +44,9 @@ jobs:
         run: pnpm test
 
       - name: Validate Prisma schema
+        # prisma validate resolves env("DATABASE_URL") even though it never
+        # connects. Locally the root .env supplies it; CI has no .env, so the
+        # step needs a placeholder URL to parse the datasource block.
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_validate
         run: pnpm --filter @app/database exec prisma validate --schema=../../prisma/schema.prisma
