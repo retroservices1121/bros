@@ -15,7 +15,10 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
   try {
-    await app.listen({ port: env.API_PORT, host: "0.0.0.0" });
+    // "::" binds dual-stack (IPv6 + IPv4-mapped). Railway's private network and
+    // its healthchecks are IPv6-only, so "0.0.0.0" is unreachable there even
+    // though the process is plainly listening.
+    await app.listen({ port: env.API_PORT, host: "::" });
     app.log.info(`API listening on port ${env.API_PORT}`);
   } catch (error) {
     app.log.error(error);
