@@ -150,6 +150,13 @@ export class PolymarketAdapter implements VenueAdapter {
         limit: String(limit),
         active: query.status === "CLOSED" ? "false" : "true",
         closed: query.status === "CLOSED" ? "true" : "false",
+        // Unordered, Gamma returns markets in id order, which yields long
+        // contiguous runs from a single event — 100 markets came back as only
+        // 4 distinct races. Ordering by volume surfaces significant markets
+        // and far more variety. Note the field is `volumeNum`: `volume` and
+        // `volume24hr` are accepted but do not actually sort.
+        order: "volumeNum",
+        ascending: "false",
       });
       const payload = await httpGetJson(this.fetch, url, {
         endpointClass: "gamma.markets",

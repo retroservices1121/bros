@@ -29,6 +29,13 @@ export interface LiveMarketSummary {
   venue: Venue;
   externalMarketId: string;
   externalEventId?: string;
+  /**
+   * Human-readable title of the parent event, when the venue groups markets.
+   * Polymarket lists each candidate of a multi-outcome race as its own binary
+   * market sharing one event; this is what lets a client present them as a
+   * single race rather than N unrelated questions.
+   */
+  externalEventTitle?: string;
   instrumentType: InstrumentType;
   title: string;
   category?: string;

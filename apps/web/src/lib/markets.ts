@@ -18,6 +18,7 @@ export interface MarketSummary {
   venue: string;
   externalMarketId: string;
   externalEventId?: string;
+  externalEventTitle?: string;
   instrumentType: string;
   title: string;
   category?: string;
@@ -109,6 +110,114 @@ export function sortMarkets(markets: MarketSummary[], key: SortKey): MarketSumma
     });
   }
   return copy.sort((a, b) => Number(b[key] ?? 0) - Number(a[key] ?? 0));
+}
+
+/**
+ * A race: one or more markets the venue groups under a single event.
+ *
+ * Polymarket lists every candidate in a multi-outcome race as its own binary
+ * Yes/No market, so an election arrives as N separate questions sharing one
+ * externalEventId. Grouping is done here, at presentation, rather than in the
+ * adapter — each candidate really is a distinct CLOB market with its own token
+ * ids, and that is what an order must target.
+ */
+export interface EventGroup {
+  key: string;
+  title: string;
+  /** True when the venue split a single race across multiple markets. */
+  isRace: boolean;
+  markets: MarketSummary[];
+  /** Per-candidate "Yes" side, sorted by probability descending. */
+  contenders: Array<{ market: MarketSummary; label: string; price?: string }>;
+  volume: string;
+  liquidity: string;
+  endDate?: string;
+}
+
+/** The affirmative outcome of a binary market — the side you buy to back it. */
+export function yesOutcome(market: MarketSummary): MarketOutcome | undefined {
+  return (
+    market.outcomes.find((o) => o.label.toLowerCase() === "yes") ?? market.outcomes[0]
+  );
+}
+
+/**
+ * Strip the shared event phrasing from a candidate's question so the card can
+ * list "Gavin Newsom" rather than repeating the full question per row.
+ */
+export function contenderLabel(market: MarketSummary, eventTitle: string): string {
+  const title = market.title.trim();
+  const cleaned = title
+    .replace(/^will\s+/i, "")
+    .replace(/\?$/, "")
+    .trim();
+
+  // "Gavin Newsom win the 2028 Democratic presidential nomination"
+  //  -> "Gavin Newsom"
+  const winIndex = cleaned.search(/\s+win(s)?\b/i);
+  if (winIndex > 0) return cleaned.slice(0, winIndex).trim();
+
+  // Fall back to removing the event title if it appears verbatim.
+  const withoutEvent = cleaned.replace(eventTitle, "").trim();
+  return withoutEvent.length > 0 ? withoutEvent : cleaned;
+}
+
+export function groupByEvent(markets: MarketSummary[]): EventGroup[] {
+  const buckets = new Map<string, MarketSummary[]>();
+
+  for (const m of markets) {
+    // Markets with no event id stand alone — key on their own id so they never
+    // collide with each other.
+    const key = m.externalEventId ?? `market:${m.externalMarketId}`;
+    const list = buckets.get(key);
+    if (list) list.push(m);
+    else buckets.set(key, [m]);
+  }
+
+  const groups: EventGroup[] = [];
+
+  for (const [key, group] of buckets) {
+    const first = group[0];
+    if (!first) continue;
+    const isRace = group.length > 1;
+    const title = isRace ? (first.externalEventTitle ?? first.title) : first.title;
+
+    const contenders = group
+      .map((m) => {
+        const yes = yesOutcome(m);
+        return {
+          market: m,
+          label: isRace ? contenderLabel(m, title) : (yes?.label ?? m.title),
+          ...(yes?.price !== undefined ? { price: yes.price } : {}),
+        };
+      })
+      .sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0));
+
+    groups.push({
+      key,
+      title,
+      isRace,
+      markets: group,
+      contenders,
+      volume: String(group.reduce((acc, m) => acc + Number(m.volume ?? 0), 0)),
+      liquidity: String(group.reduce((acc, m) => acc + Number(m.liquidity ?? 0), 0)),
+      ...(first.endDate ? { endDate: first.endDate } : {}),
+    });
+  }
+
+  return groups;
+}
+
+export function sortGroups(groups: EventGroup[], key: SortKey): EventGroup[] {
+  const copy = [...groups];
+  if (key === "closing") {
+    return copy.sort((a, b) => {
+      const at = a.endDate ? new Date(a.endDate).getTime() : Number.POSITIVE_INFINITY;
+      const bt = b.endDate ? new Date(b.endDate).getTime() : Number.POSITIVE_INFINITY;
+      return at - bt;
+    });
+  }
+  return copy.sort((a, b) => Number(b[key]) - Number(a[key]));
 }
 
 /** Categories actually present in the payload (Polymarket often omits them). */

@@ -61,10 +61,17 @@ export default async function MarketPage({
       />
 
       <section className="gutter border-b-[3px] border-cream py-12">
-        <Kicker>{market.category ?? "Prediction market"}</Kicker>
+        <Kicker>
+          {market.externalEventTitle ?? market.category ?? "Prediction market"}
+        </Kicker>
         <h2 className="mt-5 max-w-[900px] font-display text-hero font-bold text-balance">
           &ldquo;{market.title}&rdquo;
         </h2>
+        {market.externalEventTitle && (
+          <p className="label-mono mt-6 text-[11px] opacity-70">
+            One contender in a multi-outcome race — this order targets this market only.
+          </p>
+        )}
 
         <div className="mt-10 grid grid-cols-2 gap-6 border-t border-cream/20 pt-8 sm:grid-cols-4">
           <Figure label="Leading" value={lead?.label ?? "—"} />
